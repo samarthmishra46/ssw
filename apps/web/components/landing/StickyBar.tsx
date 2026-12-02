@@ -4,9 +4,9 @@ import { useEffect, useState } from "react";
 
 /**
  * Hides while its target section is on screen, so it never covers the ticks or the pay button.
- * Programme pages point it at the booking card; the centre page at the consultation cards.
+ * Every page points it at its booking form (#book).
  */
-export function StickyBar({ target = "book", label = "Nadi Pariksha consultation", cta = "Book now" }: { target?: string; label?: string; cta?: string }) {
+export function StickyBar({ target = "book", label = "Nadi Pariksha consultation", cta = "Book a consultation" }: { target?: string; label?: string; cta?: string }) {
   const [off, setOff] = useState(false);
   useEffect(() => {
     const el = document.getElementById(target);

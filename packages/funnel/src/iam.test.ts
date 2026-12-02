@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 process.env.DATABASE_URL = "pglite:memory";
 process.env.LINK_SIGNING_SECRET = "test-secret";
@@ -41,12 +41,12 @@ let now = Date.now();
 const DOC_ASHA = "a2f4c9c1-7d7b-4a55-8a5e-3b1d2e9f7c10";
 const DOC_VIKRAM = "b3e5d0d2-8e8c-4b66-9b6f-4c2e3f0a8d21";
 
-function useIam(modes: ("offline" | "online")[] = ["offline"]) {
+function useIam(modes: ("offline" | "online")[] = ["offline"], opts: { env?: Record<string, string>; feeInr?: number } = {}) {
   fake = new FakeIam();
   fake.clock = () => new Date(now);
   const centre = (slug: string): IamCentreRef | undefined =>
     slug === "ahmedabad"
-      ? { slug, code: "AHM", city: "ahmedabad", iam: { modes, expertType: "doctor", preferredDurationMinutes: 30 } }
+      ? { slug, code: "AHM", city: "ahmedabad", feeInr: opts.feeInr, iam: { modes, expertType: "doctor", preferredDurationMinutes: 30 } }
       : undefined;
   const calendar = new IamCalendarClient({
     baseUrl: fake.baseUrl,
@@ -55,7 +55,7 @@ function useIam(modes: ("offline" | "online")[] = ["offline"]) {
     sleep: async () => {},
     centre,
     cache: { experts: 0, dates: 0, slots: 0 },
-    env: {},
+    env: opts.env ?? {},
     now: () => new Date(now),
   });
   slixta = new MockSlixtaClient();
@@ -250,9 +250,39 @@ describe("I AM: days first, then one day's times (I AM's booking flow)", () => {
     await expect(holdSlot(token, res.days[0]!.slots[0]!.slotId)).resolves.toMatchObject({ doctor: "Dr Asha Rao" });
   });
 
+  it("in-centre doctors only by default; IAM_MODES_<CODE> brings online back (e.g. staging)", async () => {
+    const { token } = await submitDetails(details());
+    const { doctors } = await getDoctors(token);
+    expect(doctors!.map((d) => [d.name, d.modes])).toEqual([
+      ["Dr Asha Rao", ["offline"]],
+      ["Dr Vikram Shah", ["offline"]],
+    ]);
+
+    useIam(["offline"], { env: { IAM_MODES_AHM: "offline, online" } });
+    const again = await getDoctorsForPage({ centre: "ahmedabad", programme: "joints" });
+    expect(again.doctors!.find((d) => d.name === "Dr Asha Rao")!.modes).toEqual(["offline", "online"]);
+  });
+
+  it("logs a doctor whose I AM fee differs from the page's ₹500, once, and still charges I AM's fee", async () => {
+    useIam(["offline"], { feeInr: 500 });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await getDoctorsForPage({ centre: "ahmedabad", programme: "joints" });
+      const { doctors } = await getDoctorsForPage({ centre: "ahmedabad", programme: "joints" });
+      const logged = warn.mock.calls.map((c) => String(c[0])).filter((m) => m.includes("charges"));
+      expect(logged).toHaveLength(1);
+      expect(logged[0]).toContain("Dr Vikram Shah");
+      expect(doctors!.find((d) => d.name === "Dr Vikram Shah")!.feePaise).toBe(60000);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("the doctor list can be loaded without a booking, while the form is saved", async () => {
     const { doctors } = await getDoctorsForPage({ centre: "ahmedabad", programme: "joints", language: "Hindi" });
     expect(doctors!.map((d) => d.name)).toEqual(["Dr Asha Rao", "Dr Vikram Shah"]);
+    // "Other" on the centre page's Concern dropdown.
+    await expect(getDoctorsForPage({ centre: "ahmedabad", programme: "general" })).resolves.toMatchObject({ doctors: expect.any(Array) });
     await expect(getDoctorsForPage({ centre: "ahmedabad", programme: "nope" })).rejects.toMatchObject({ code: "unknown_programme" });
     await expect(getDoctorsForPage({ centre: "mumbai", programme: "joints" })).rejects.toMatchObject({ code: "unknown_centre" });
   });

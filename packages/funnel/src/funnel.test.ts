@@ -174,6 +174,31 @@ describe("step 1 input", () => {
   it("still accepts the lead when attribution is malformed", async () => {
     await expect(submitDetails(details({ mobile: "9876500012", attribution: "nonsense" }))).resolves.toMatchObject({ ref: expect.any(String) });
   });
+
+  it("takes a lead without a language (the form no longer asks) and leaves it out of the doctor's note and Slixta", async () => {
+    const { ref } = await submitDetails(details({ mobile: "9876500013", language: undefined }));
+    const db = await getDb();
+    const [a] = await db.select().from(appointments).where(eq(appointments.ref, ref));
+    expect(a!.language).toBe("");
+    await runDueJobs();
+    const [lead] = slixta().leads("+919876500013");
+    expect(lead!.fields._language ?? null).toBeNull();
+  });
+
+  it("books \"Other\" from the centre page: its links go back to the centre page", async () => {
+    const { ref } = await submitDetails(
+      details({ mobile: "9876500014", programme: "general", who: "Myself", theirName: "", language: undefined, attribution: { landing_url: "/ahmedabad?utm_source=meta" } }),
+    );
+    const db = await getDb();
+    const [a] = await db.select().from(appointments).where(eq(appointments.ref, ref));
+    expect(a!.programme).toBe("general");
+    await runDueJobs();
+    const [lead] = slixta().leads("+919876500014");
+    expect(lead).toMatchObject({ pageLink: "http://localhost:3000/ahmedabad?utm_source=meta", fields: { _programme: "General consultation" } });
+    expect(String(lead!.fields._resumeUrl)).toMatch(/\/ahmedabad\?t=/);
+
+    await expect(submitDetails(details({ mobile: "9876500015", programme: "nope" }))).rejects.toMatchObject({ code: "unknown_programme" });
+  });
 });
 
 describe("no payment within 15 minutes", () => {

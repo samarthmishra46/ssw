@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { LANGUAGES } from "@ssw/core/schemas";
 import { captureAttribution } from "./attribution";
 import { api, ApiError } from "./api";
 
@@ -56,6 +55,7 @@ type Status = {
   ref: string;
   screen: Exclude<Screen, "waitlong">;
   firstName: string;
+  programme: string;
   when: string | null;
   holdExpiresAt: string | null;
   amountPaise: number;
@@ -75,9 +75,14 @@ type Order = {
   eventId: string;
 };
 
+/** A concern the form books for. Several = a Concern dropdown (centre page); one = fixed by the page. */
+type Concern = { slug: string; label: string; who: string[] };
+
 type Props = {
   centre: { slug: string; name: string; shortAddress: string; receptionPhone: string; mapUrl: string };
-  programme: { slug: string; label: string; who: string[] };
+  concerns: Concern[];
+  /** Keeps this form's booking in the tab's session apart from other pages' forms. */
+  formId: string;
 };
 
 declare global {
@@ -119,8 +124,8 @@ function loadRazorpay(): Promise<void> {
   });
 }
 
-export function BookingFlow({ centre, programme }: Props) {
-  const storageKey = `${STORAGE_PREFIX}${centre.slug}_${programme.slug}`;
+export function BookingFlow({ centre, concerns, formId }: Props) {
+  const storageKey = `${STORAGE_PREFIX}${centre.slug}_${formId}`;
   const [screen, setScreen] = useState<Screen>("s1");
   const [token, setToken] = useState<string | null>(null);
   const [ref, setRef] = useState("");
@@ -128,13 +133,14 @@ export function BookingFlow({ centre, programme }: Props) {
   const [error, setError] = useState<string | null>(null);
 
   // Step 1
+  const [concern, setConcern] = useState(concerns[0]!.slug);
+  const programme = concerns.find((c) => c.slug === concern) ?? concerns[0]!;
   const [who, setWho] = useState(programme.who[0] ?? "Myself");
   const [name, setName] = useState("");
   const [theirName, setTheirName] = useState("");
   const [adult, setAdult] = useState("Yes");
   const [mobile, setMobile] = useState("");
   const [email, setEmail] = useState("");
-  const [language, setLanguage] = useState<(typeof LANGUAGES)[number]>("Gujarati");
   const [consent, setConsent] = useState(false);
   const [company, setCompany] = useState(""); // honeypot
   const [linkToken, setLinkToken] = useState<string | null>(null);
@@ -283,6 +289,7 @@ export function BookingFlow({ centre, programme }: Props) {
   const applyStatus = useCallback(
     (s: Status, t: string, opts: { resume?: boolean } = {}) => {
       setRef(s.ref);
+      if (concerns.some((c) => c.slug === s.programme)) setConcern(s.programme);
       setFirstName(s.firstName);
       if (s.when) setWhen(s.when);
       setHoldUntil(s.holdExpiresAt);
@@ -295,7 +302,7 @@ export function BookingFlow({ centre, programme }: Props) {
       setScreen(next);
       setPopup(next !== "s1");
     },
-    [startStep2],
+    [startStep2, concerns],
   );
 
   // Restore from a personal / resume link (?t=) or from this tab's session.
@@ -330,6 +337,23 @@ export function BookingFlow({ centre, programme }: Props) {
     window.addEventListener("ssw:pick-who", onPick);
     return () => window.removeEventListener("ssw:pick-who", onPick);
   }, [programme.who]);
+
+  // "Book for this concern" on the centre page's cards: set the Concern dropdown.
+  useEffect(() => {
+    const onPick = (e: Event) => {
+      const v = (e as CustomEvent<string>).detail;
+      if (concerns.some((c) => c.slug === v)) chooseConcern(v);
+    };
+    window.addEventListener("ssw:pick-concern", onPick);
+    return () => window.removeEventListener("ssw:pick-concern", onPick);
+  });
+
+  /** A new concern can offer different "who" choices (e.g. "My daughter"): keep the pick only if it's still offered. */
+  function chooseConcern(slug: string) {
+    setConcern(slug);
+    const next = concerns.find((c) => c.slug === slug);
+    if (next && !next.who.includes(who)) setWho(next.who[0] ?? "Myself");
+  }
 
   // Pop-up: lock page scroll, move focus in, and give it back to the page when it closes.
   useEffect(() => {
@@ -398,7 +422,7 @@ export function BookingFlow({ centre, programme }: Props) {
     setError(null);
     // Ask for the doctor list now, while the lead is saved: the pop-up usually opens with it ready.
     const early = api<{ doctors: Doctor[] | null }>(
-      `/api/doctors?${new URLSearchParams({ centre: centre.slug, programme: programme.slug, language })}`,
+      `/api/doctors?${new URLSearchParams({ centre: centre.slug, programme: programme.slug })}`,
     ).catch(() => null);
     try {
       const res = await api<{ ref: string; token: string; firstName: string; eventId: string }>("/api/leads", {
@@ -412,7 +436,6 @@ export function BookingFlow({ centre, programme }: Props) {
           isAdult: adult === "Yes",
           mobile: mobile10,
           email: email.trim(),
-          language,
           consent: true,
           company,
           attribution: captureAttribution(),
@@ -657,6 +680,18 @@ export function BookingFlow({ centre, programme }: Props) {
             }}
             noValidate
           >
+            {concerns.length > 1 && (
+              <>
+                <label htmlFor="concern">What would you like help with?</label>
+                <select id="concern" value={concern} onChange={(e) => chooseConcern(e.target.value)}>
+                  {concerns.map((c) => (
+                    <option key={c.slug} value={c.slug}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </>
+            )}
             <label htmlFor="who">Who is the consultation for?</label>
             <select id="who" value={who} onChange={(e) => setWho(e.target.value)}>
               {programme.who.map((w) => (
@@ -694,16 +729,19 @@ export function BookingFlow({ centre, programme }: Props) {
             />
             <label htmlFor="em">Email (optional, for your receipt)</label>
             <input id="em" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-            <label htmlFor="lang">Preferred language for the consultation</label>
-            <select id="lang" value={language} onChange={(e) => setLanguage(e.target.value as (typeof LANGUAGES)[number])}>
-              {LANGUAGES.map((l) => (
-                <option key={l}>{l}</option>
-              ))}
-            </select>
+            {/* Spam trap: bots fill it, people never see it. Off screen, clipped, out of the tab order and
+                hidden from screen readers. Neutral name: browsers autofill anything that looks like "company". */}
             <div className="honeypot" aria-hidden="true">
-              {/* Neutral name and label: browsers autofill anything that looks like "company". */}
-              <label htmlFor="hp-extra">Leave this field empty</label>
-              <input id="hp-extra" name="hp-extra" type="text" tabIndex={-1} autoComplete="off" value={company} onChange={(e) => setCompany(e.target.value)} />
+              <input
+                id="hp-extra"
+                name="hp-extra"
+                type="text"
+                tabIndex={-1}
+                autoComplete="off"
+                aria-hidden="true"
+                value={company}
+                onChange={(e) => setCompany(e.target.value)}
+              />
             </div>
             <label className="check">
               <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
@@ -894,7 +932,7 @@ export function BookingFlow({ centre, programme }: Props) {
                     </div>
                     <div>{when}</div>
                     <div className="amt">
-                      ₹{fee} <span className="small ph">inclusive of all taxes (to be confirmed)</span>
+                      ₹{fee}
                     </div>
                   </div>
                   {holdUntil && (

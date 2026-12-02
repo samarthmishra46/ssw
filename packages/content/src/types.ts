@@ -64,6 +64,8 @@ export type Programme = {
   slug: string;
   concern: string;
   label: string;
+  /** Name in the centre page's Concern dropdown, e.g. "Knees, back & joints". */
+  concernLabel: string;
   /** Short name for the page switcher, e.g. "Joints & back". */
   navLabel: string;
   /** One or two sentences for the centre page and the "other consultations" cards. */

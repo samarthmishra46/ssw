@@ -39,7 +39,16 @@ import { IamKeyring, landingPageId, type IamKey } from "./keys";
  * reservationId = I AM hold_id. BookingResult.ref = I AM booking_id.
  */
 
-export type IamCentreRef = { slug: string; code: string; city?: string; iam: IamCentreSettings };
+export type IamCentreRef = {
+  slug: string;
+  code: string;
+  city?: string;
+  /** Fee the landing page advertises. A doctor whose I AM fee differs is logged (the guest still pays I AM's fee). */
+  feeInr?: number;
+  iam: IamCentreSettings;
+};
+
+const MODES: readonly IamMode[] = ["offline", "online"];
 
 export type IamCalendarOptions = {
   baseUrl: string;
@@ -97,6 +106,8 @@ export class IamCalendarClient implements CalendarClient {
   private readonly keyring: IamKeyring;
   private readonly apis = new Map<string, IamApi>();
   private readonly cache = new Map<string, CacheEntry<unknown>>();
+  /** Doctors already logged for a fee that differs from the page's, so the log isn't repeated. */
+  private readonly feeWarned = new Set<string>();
   private readonly now: () => Date;
   private readonly env: Record<string, string | undefined>;
 
@@ -131,7 +142,12 @@ export class IamCalendarClient implements CalendarClient {
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
-    const modes = c.iam.modes.length > 0 ? c.iam.modes : (["offline", "online"] as IamMode[]);
+    // IAM_MODES_<CODE>=offline,online overrides the page's modes (e.g. staging, whose doctors are online-only).
+    const envModes = (this.env[`IAM_MODES_${code}`] ?? "")
+      .split(",")
+      .map((m) => m.trim().toLowerCase())
+      .filter((m): m is IamMode => MODES.includes(m as IamMode));
+    const modes = envModes.length > 0 ? [...new Set(envModes)] : c.iam.modes.length > 0 ? c.iam.modes : [...MODES];
     return {
       ...c,
       centreCode: this.env[`IAM_CENTRE_${code}`] || c.iam.centreCode || null,
@@ -189,6 +205,18 @@ export class IamCalendarClient implements CalendarClient {
     );
   }
 
+  /** The pages say "₹500": log any listed doctor whose I AM fee is different, once per doctor and fee. */
+  private warnFeeMismatch(s: ReturnType<IamCalendarClient["settings"]>, experts: IamExpert[]) {
+    if (!s.feeInr) return;
+    for (const e of experts) {
+      if (e.fee_paisa === s.feeInr * 100) continue;
+      const k = `${s.code}:${e.id}:${e.fee_paisa}`;
+      if (this.feeWarned.has(k)) continue;
+      this.feeWarned.add(k);
+      console.warn(`[iam] ${e.display_name} (${e.id}) charges ₹${e.fee_paisa / 100} in I AM; the ${s.code} pages say ₹${s.feeInr}. Ask I AM to update the fee.`);
+    }
+  }
+
   /** Centre-visit length: the page's preferred length if the doctor offers it, else their shortest. */
   private offlineDuration(e: IamExpert, preferred?: number): number | undefined {
     const options = [...(e.durations.offline ?? [])].sort((a, b) => a - b);
@@ -208,6 +236,7 @@ export class IamCalendarClient implements CalendarClient {
     const experts = all.filter(
       (e) => e.fee_paisa > 0 && this.modesFor(e, s.modes).length > 0 && (s.expertIds.length === 0 || s.expertIds.includes(e.id)),
     );
+    this.warnFeeMismatch(s, experts);
     // Stable sort: doctors who speak the guest's language first.
     return experts
       .map((e, i) => ({ e, i, speaks: speaksLanguage(e.languages ?? [], language) }))

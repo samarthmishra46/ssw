@@ -1,8 +1,9 @@
 import Image from "next/image";
 import Link from "next/link";
-import { availabilityNote, centreHub, disclaimer, shared, type Centre, type Programme } from "@ssw/content";
+import { availabilityNote, centreHub, disclaimer, FEE_LINE, shared, type Centre, type Programme } from "@ssw/content";
 import { Rich } from "./Rich";
 import { AsideButton } from "./AsideButton";
+import { ConcernPick } from "./ConcernPick";
 
 export function whatsappLink(centre: Centre, programme?: Programme): string {
   const text = programme
@@ -40,7 +41,7 @@ export function Hero({ centre, programme }: { centre: Centre; programme: Program
           <span className="tag">{programme.label}</span>
           <h1>{programme.head}</h1>
           <p className="lead">{programme.sub}</p>
-          <p className="fee">Nadi Pariksha consultation with our Ayurveda doctors</p>
+          <p className="fee">{FEE_LINE}</p>
           <div className="cta">
             <a className="btn" href="#book">
               Book my Nadi Pariksha
@@ -81,19 +82,24 @@ export function ConcernNav({ centre, programmes, current }: { centre: Centre; pr
   );
 }
 
-/** Cards linking to programme pages: all of them on the centre page, the other two on a programme page. */
+/**
+ * Cards linking to programme pages: all of them on the centre page, the other two on a programme page.
+ * With `pickInForm` (centre page), each card's button picks that concern in the page's booking form.
+ */
 export function ConcernCards({
   centre,
   programmes,
   heading,
   intro,
   id,
+  pickInForm = false,
 }: {
   centre: Centre;
   programmes: Programme[];
   heading: string;
   intro?: string;
   id?: string;
+  pickInForm?: boolean;
 }) {
   if (programmes.length === 0) return null;
   return (
@@ -112,9 +118,13 @@ export function ConcernCards({
                   <Link href={`/${centre.slug}/${p.slug}`}>{p.label}</Link>
                 </h3>
                 <p>{p.summary}</p>
-                <span className="concern-go" aria-hidden="true">
-                  See consultation and book <span className="arrow">→</span>
-                </span>
+                {pickInForm ? (
+                  <ConcernPick slug={p.slug} label={p.concernLabel} />
+                ) : (
+                  <span className="concern-go" aria-hidden="true">
+                    See consultation and book <span className="arrow">→</span>
+                  </span>
+                )}
               </div>
             </li>
           ))}
@@ -138,16 +148,19 @@ export function CentreHero({ centre }: { centre: Centre }) {
         <div className="hero-copy">
           <span className="tag">{centre.name}</span>
           <h1>{centreHub.head(centre.city)}</h1>
+          {/* The fee is the last sentence of the sub-text, so there's no separate fee line here. */}
           <p className="lead">{centreHub.sub}</p>
-          <p className="fee">Nadi Pariksha consultation with our Ayurveda doctors</p>
           <div className="cta">
-            <a className="btn" href="#concerns">
-              Choose your consultation
+            <a className="btn" href="#book">
+              Book a consultation
             </a>
-            <a className="textlink" href={whatsappLink(centre)} target="_blank" rel="noopener">
-              Ask on WhatsApp
+            <a className="textlink" href="#concerns">
+              Choose your concern
             </a>
           </div>
+          <a className="walink" href={whatsappLink(centre)} target="_blank" rel="noopener">
+            Ask on WhatsApp
+          </a>
           <p className="small">
             {centre.hours} · Consult in {centre.languages.join(", ").replace(/, ([^,]*)$/, " or $1")}
           </p>
@@ -328,7 +341,7 @@ export function SiteFooter({ centre, programme }: { centre: Centre; programme?: 
     <footer className="site">
       <div className="wrap">
         <Image className="footer-logo" src="/images/logo-white.png" alt="Sri Sri Wellbeing" width={160} height={73} />
-        <p className="tagline">Care that restores.</p>
+        <p className="tagline">{shared.tagline}</p>
         <hr />
         <p>
           {centre.fullAddress}

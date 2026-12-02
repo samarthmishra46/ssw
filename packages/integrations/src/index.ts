@@ -80,7 +80,7 @@ function iamCalendar(): IamCalendarClient {
     },
     centre: (slug) => {
       const c = centres[slug];
-      return c?.iam ? { slug: c.slug, code: c.code, city: c.slug, iam: c.iam } : undefined;
+      return c?.iam ? { slug: c.slug, code: c.code, city: c.slug, feeInr: c.feeInr, iam: c.iam } : undefined;
     },
   });
 }

@@ -95,3 +95,17 @@ test("failed payment keeps the slot and allows a retry", async ({ page }) => {
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByRole("button", { name: /Pay ₹500 and confirm/ })).toBeVisible();
 });
+
+test("books \"Other\" from the Ahmedabad page's form (test-mode payment)", async ({ page }) => {
+  await page.goto("/ahmedabad");
+  await page.locator("#concern").selectOption("general");
+  await page.locator("#nm").fill("Kiran Desai");
+  await page.locator("#mob").fill(phone());
+  await page.locator(".check input").first().check();
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  await holdRandomSlot(page);
+  await page.getByLabel(/I agree to the Terms/).check();
+  await page.getByRole("button", { name: /Pay ₹500 and confirm/ }).click();
+  await page.getByRole("button", { name: "Payment succeeds" }).click();
+  await expect(page.getByRole("dialog").getByRole("heading", { name: /You're booked, Kiran/ })).toBeVisible();
+});

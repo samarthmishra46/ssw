@@ -15,7 +15,7 @@ export const centres: Record<string, Centre> = {
     shortAddress: "Shivranjani Cross Road, Ambawadi",
     fullAddress:
       "Sri Sri Wellbeing Centre, Shivranjani Cross Road, Near Pintu Garment, Ambawadi, Ahmedabad, Gujarat 380015",
-    hours: "Open every day, 9:30 am to 6:30 pm",
+    hours: "Open 9:30 am to 6:30 pm · Closed on Tuesdays",
     receptionPhone: "8511606276",
     // TODO: brand WhatsApp number (connected in Slixta).
     whatsappNumber: "918511606276",
@@ -26,9 +26,10 @@ export const centres: Record<string, Centre> = {
     calendarService: "nadi-pariksha",
     bookingWindowDays: 14,
     // Doctors, fees and slots come from I AM. Code confirmed on the staging key (GET /centres/).
+    // In-centre doctors only (client, 27 Nov). IAM_MODES_AHM=offline,online brings online back, e.g. on staging.
     iam: {
       centreCode: "ssw_ahmedabad",
-      modes: ["offline", "online"],
+      modes: ["offline"],
       expertType: "doctor",
       preferredDurationMinutes: 30,
     },
@@ -47,10 +48,12 @@ export function getCentreByCode(code: string): Centre | undefined {
 // Shared copy
 // ---------------------------------------------------------------------------
 
+/** FAQ answer and the top of the refund policy page. Wording confirmed with SSW (2 Dec). */
 export const REFUND_POLICY_SHORT =
-  "The consultation fee is non-refundable once your booking is confirmed. To change your time, call reception. If a technical problem means you were charged twice, or you paid and we can't offer you a slot, the amount is returned to you.";
+  "The ₹500 fee is non-refundable once your appointment is confirmed. You can move your slot by calling reception on 8511606276.";
 
-const DUR = "[[duration]]";
+/** Shown wherever the consultation fee is named. The guest still pays the doctor's fee from I AM. */
+export const FEE_LINE = "Nadi Pariksha consultation: ₹500";
 
 export const commonFaq: [string, string][] = [
   [
@@ -65,12 +68,12 @@ export const commonFaq: [string, string][] = [
   ["What if I need to change my time?", "Call reception on 8511606276 and they'll move your slot."],
   ["Is the fee refundable?", REFUND_POLICY_SHORT],
   [
-    "Can Ayurveda help with chronic health issues?",
-    "Yes, Ayurveda works well for chronic conditions like joint pain, digestive disorders, hormonal issues, migraine, and stress. Treatments aim at restoring systemic balance over time.",
+    "Can I come for a long-standing concern?",
+    "Yes. Many guests come with concerns they've had for a long time. The vaidya first understands your body through Nadi Pariksha, then suggests a plan that suits you. Every person's experience is different.",
   ],
   [
-    "Is Ayurvedic treatment safe for all age groups?",
-    "Yes, treatments are safe and suitable for children, adults, and the elderly. Our doctors design plans based on individual age, condition, and body type.",
+    "Who can come for a consultation?",
+    "Adults and elders of any age. Every plan is made after the vaidya's assessment. For anyone under 18, a parent or guardian stays with them.",
   ],
 ];
 
@@ -84,25 +87,26 @@ export const availabilityNote =
 // Programmes (ported from SSW_Ahmedabad_NadiPariksha_MASTER.html)
 // ---------------------------------------------------------------------------
 
-const HOURS = "Open every day, 9:30 am to 6:30 pm";
+const HOURS = "Open 9:30 am to 6:30 pm · Closed on Tuesdays";
 
 export const programmes: Record<string, Programme> = {
   joints: {
     slug: "joints",
     concern: "joints",
     label: "Knees · Back · Joints",
+    concernLabel: "Knees, back & joints",
     navLabel: "Joints & back",
     summary:
       "Discomfort in your knees, back or joints? The doctor listens to how you sit, walk and work, reads your pulse, and explains a plan in plain words.",
     metaTitle: "Nadi Pariksha for knees, back and joints · Sri Sri Wellbeing Ahmedabad",
     metaDescription:
-      "Sit with our Ayurveda doctors about the discomfort in your knees, back or joints. Book a Nadi Pariksha consultation, Ambawadi, Ahmedabad.",
-    head: "When the stairs make you stop and think, it's worth a conversation.",
-    sub: "Sit with our Ayurveda doctors, who listen first. Talk through the discomfort in your knees, back or joints, and leave with a plan explained in plain words.",
+      "Meet our Ayurveda vaidya about what's troubling your knees, back or joints. Book a Nadi Pariksha consultation, Ambawadi, Ahmedabad.",
+    head: "When the stairs make you stop and think, it's worth a meet with our Ayurveda expert.",
+    sub: "Meet our Ayurveda vaidya, who listens first. Share what's troubling your knees, back or joints, and get a clear plan in simple words.",
     small: `${HOURS} · Consult in Gujarati, Hindi or English`,
     bullets: [
-      "Choose your doctor: their consultation fee is shown before you pay",
-      `About ${DUR}, with our Ayurveda doctors`,
+      FEE_LINE,
+      // "About [__] minutes with our Ayurveda vaidya": hidden until SSW confirms the duration.
       "No pressure to start any treatment",
       "Sri Sri Wellbeing Ahmedabad, Shivranjani Cross Road, Ambawadi",
     ],
@@ -120,7 +124,7 @@ export const programmes: Record<string, Programme> = {
       ["We listen first.", "The doctor asks about your day, how you sit, walk and work, and when the discomfort shows up."],
       [
         "Nadi Pariksha and a movement check.",
-        "A traditional pulse reading, then a look at how your knees, back and joints move. [[(movement check to be confirmed)]]",
+        "A traditional pulse reading, then a look at how your knees, back and joints move.",
       ],
       [
         "Your plan, explained.",
@@ -130,21 +134,19 @@ export const programmes: Record<string, Programme> = {
     ],
     aside: {
       heading: "Booking for a parent?",
-      body: "Many guests are booked by a son or daughter. Book in your name and add your parent's name in the form. Women therapists look after women guests [[(to be confirmed)]].",
+      body: "Many guests are booked by a son or daughter. Book in your name and add your parent's name in the form. Women therapists look after women guests.",
       button: "Book for my parent",
       pick: "My parent",
     },
     why: [
-      "A legacy of 30+ years in Ayurveda",
       "Every plan starts with a doctor's assessment",
       "Ayurveda and osteopathy under one roof, under a doctor's guidance",
-      "Women therapists for women guests [[(to be confirmed)]]",
-      "A new bottle of oil opened for every guest [[(to be confirmed)]]",
+      "Women therapists for women guests",
     ],
     faq: [
       [
         "What happens in the consultation?",
-        `The doctor talks with you about your concern and routine, does a Nadi Pariksha (pulse reading), and explains a plan. It takes about ${DUR}.`,
+        `The doctor talks with you about your concern and routine, does a Nadi Pariksha (pulse reading), and explains a plan.`,
       ],
       ["Can I book for my parent?", "Yes. Choose who the consultation is for in the form."],
     ],
@@ -157,25 +159,26 @@ export const programmes: Record<string, Programme> = {
     slug: "sleep",
     concern: "sleep",
     label: "Sleep · Stress · Relaxation",
+    concernLabel: "Sleep, stress & relaxation",
     navLabel: "Sleep & stress",
     summary:
       "Body tired, mind still running? A look at your food, routine and stress, with relaxation therapy if the doctor feels it suits you.",
     metaTitle: "Nadi Pariksha for sleep and stress · Sri Sri Wellbeing Ahmedabad",
     metaDescription:
-      "Body tired, mind still running? An unhurried consultation with our Ayurveda doctors and a routine that fits your evenings. Book online, Ambawadi, Ahmedabad.",
-    head: "Body tired. Mind still running. Start with an unhurried conversation.",
-    sub: "A consultation with our Ayurveda doctors, a routine that fits your evenings, and relaxation therapy if the doctor feels it suits you.",
+      "Body tired, but the mind keeps running? Meet our Ayurveda vaidya for a Nadi Pariksha and a daily routine that suits you. Book online, Ambawadi, Ahmedabad.",
+    head: "Body tired, but the mind keeps running? Time to meet your Ayurveda vaidya.",
+    sub: "Meet our Ayurveda vaidya for a Nadi Pariksha, a daily routine that suits you, and relaxation therapy if the vaidya feels it is right for you.",
     small: `${HOURS} · Consult in Gujarati, Hindi or English`,
     bullets: [
-      "Choose your doctor: their consultation fee is shown before you pay",
-      `About ${DUR}, with our Ayurveda doctors`,
+      FEE_LINE,
+      // "About [__] minutes with our Ayurveda vaidya": hidden until SSW confirms the duration.
       "Relaxation therapy on the doctor's advice",
       "Sri Sri Wellbeing Ahmedabad, Shivranjani Cross Road, Ambawadi",
     ],
     who: ["Myself", "Someone else"],
     moment: [
-      "Lying awake at 2:47 am with tomorrow's list on loop. Reading the same email three times at 11 pm. Days that start tired and end wired.",
-      "Rest is what lets you work, parent and think clearly. Our doctors look at sleep the way Ayurveda always has: through your food, your routine and your stress, not just the hours you spend in bed.",
+      "Lying awake at 2 or 3 am, thinking about tomorrow. The body is tired, but the mind doesn't stop. Waking up feeling like you never slept.",
+      "Good sleep keeps you going, for work and for family. In Ayurveda, your daily routine (dinacharya), food and stress all affect your sleep. Our vaidya looks at all of them, not just the hours you sleep.",
     ],
     momentImage: {
       src: "/images/moment-sleep.jpg",
@@ -183,7 +186,7 @@ export const programmes: Record<string, Programme> = {
       alt: "A bedside at night with a lamp and tomorrow's to-do list on the bed",
     },
     steps: [
-      ["A real conversation.", "When you eat, when the phone goes down, how your days and evenings run."],
+      ["We understand your routine.", "When you eat, when you put the phone down, and how your day and evening go."],
       ["Nadi Pariksha.", "A traditional pulse reading to understand your constitution."],
       ["A routine that fits your life.", "Simple changes for the evening and the morning that a busy week can hold."],
       [
@@ -193,21 +196,16 @@ export const programmes: Record<string, Programme> = {
     ],
     aside: null,
     why: [
-      "A legacy of 30+ years in Ayurveda",
       "Every plan starts with a doctor's assessment",
       "A routine you can follow on a busy day, not just a list of rules",
-      "Women therapists for women guests [[(to be confirmed)]]",
-      "A new bottle of oil opened for every guest [[(to be confirmed)]]",
+      "Women therapists for women guests",
     ],
     faq: [
       [
         "What happens in the consultation?",
-        `The doctor talks with you about your sleep, food and routine, does a Nadi Pariksha (pulse reading), and explains a plan. It takes about ${DUR}.`,
+        `The doctor talks with you about your sleep, food and routine, does a Nadi Pariksha (pulse reading), and explains a plan.`,
       ],
-      [
-        "Can I have a relaxation therapy on the same visit?",
-        "[[As set by the centre.]] The doctor will advise whether Abhyanga or Shirodhara suits you.",
-      ],
+      // "Can I have a relaxation therapy on the same visit?": hidden until SSW sends the answer.
       [
         "What is Shirodhara?",
         "A traditional therapy in which warm oil is poured in a slow, steady stream over the forehead while you lie down in a quiet room.",
@@ -222,24 +220,25 @@ export const programmes: Record<string, Programme> = {
     slug: "women",
     concern: "women",
     label: "Women's wellness",
+    concernLabel: "Women's wellness",
     navLabel: "Women's wellness",
-    summary: "Your food, sleep, stress and routine, looked at together in one private, unhurried consultation with our Ayurveda doctors.",
+    summary: "Your food, sleep, stress and routine, looked at together in one private consultation with our Ayurveda vaidya.",
     metaTitle: "Women's wellness consultation · Sri Sri Wellbeing Ahmedabad",
     metaDescription:
-      "One unhurried conversation with our Ayurveda doctors about your food, sleep, stress and routine. Private Nadi Pariksha consultation, Ahmedabad.",
-    head: "Ten tabs open, ten different answers. One unhurried conversation with our Ayurveda doctors.",
+      "Confused by advice online? Meet our Ayurveda vaidya about your food, sleep, stress and routine. Private Nadi Pariksha consultation, Ahmedabad.",
+    head: "Confused by advice online? Meet our Ayurveda vaidya for a plan made for you.",
     sub: "A private consultation. Your food, sleep, stress and routine, looked at together.",
-    small: `Women therapists for women guests [[(to be confirmed)]] · ${HOURS} · Gujarati, Hindi or English`,
+    small: "Women vaidyas and women therapists · Open 9:30 am to 6:30 pm, closed on Tuesdays · Gujarati, Hindi or English",
     bullets: [
-      "Choose your doctor: their consultation fee is shown before you pay",
-      `About ${DUR}, with our Ayurveda doctors`,
-      "Private, unhurried, no pressure",
+      FEE_LINE,
+      // "About [__] minutes with our Ayurveda vaidya": hidden until SSW confirms the duration.
+      "Private, with no pressure",
       "Sri Sri Wellbeing Ahmedabad, Shivranjani Cross Road, Ambawadi",
     ],
     who: ["Myself", "My daughter", "Someone else"],
     moment: [
-      "Late-night searches. One site says eat this, the next says never. Skipped breakfasts, late nights, and a body that feels tired in a way that's hard to explain.",
-      "You deserve one clear conversation instead of ten conflicting ones.",
+      "Searching online late at night. One website says eat this, another says never. Skipped breakfasts, late nights, and a body that feels tired in a way that's hard to explain.",
+      "One meeting with an Ayurveda vaidya is clearer than ten websites.",
     ],
     momentImage: {
       src: "/images/moment-women.jpg",
@@ -247,7 +246,7 @@ export const programmes: Record<string, Programme> = {
       alt: "Hands holding a phone in bed late at night beside a cup of herbal tea",
     },
     steps: [
-      ["Time to talk.", "The doctor listens to how your days, meals and sleep really go."],
+      ["Time to meet your vaidya.", "The doctor listens to how your days, meals and sleep really go."],
       ["Nadi Pariksha.", "A traditional pulse reading to understand your constitution (prakriti)."],
       [
         "A plan built around your day.",
@@ -255,7 +254,7 @@ export const programmes: Record<string, Programme> = {
       ],
       [
         "In private.",
-        "Your consultation takes place in private [[(to be confirmed)]], and your details are handled as set out in our Privacy Policy.",
+        "Your consultation takes place in private, and your details are handled as set out in our Privacy Policy.",
       ],
     ],
     aside: {
@@ -265,20 +264,19 @@ export const programmes: Record<string, Programme> = {
       pick: "My daughter",
     },
     why: [
-      "A legacy of 30+ years in Ayurveda",
       "Every plan starts with a doctor's assessment",
-      "Private, unhurried consultations",
-      "Women therapists for women guests [[(to be confirmed)]]",
+      "Private consultations, with time to talk",
+      "Women therapists for women guests",
       "A plan built around your day, not someone else's",
     ],
     faq: [
       [
         "Will I see a woman doctor?",
-        "[[Answer to be confirmed by the centre.]] Tell us your preference on WhatsApp or when reception calls, and we'll do our best to arrange it.",
+        "Yes. Our Ahmedabad centre has women Nadi Pariksha vaidyas. You can mention your preference when you book.",
       ],
       [
         "What happens in the consultation?",
-        `The doctor talks with you about your food, sleep, stress and routine, does a Nadi Pariksha (pulse reading), and explains a plan. It takes about ${DUR}.`,
+        `The doctor talks with you about your food, sleep, stress and routine, does a Nadi Pariksha (pulse reading), and explains a plan.`,
       ],
       ["Can someone come with me?", "Yes. Family can sit in with you or wait with us, as you prefer."],
     ],
@@ -302,15 +300,49 @@ export function programmesFor(centreSlug: string): Programme[] {
   return (centreProgrammes[centreSlug] ?? []).map((slug) => programmes[slug]).filter((p): p is Programme => !!p);
 }
 
+/**
+ * "Other" in the centre page's Concern dropdown: a consultation at the centre with no concern
+ * page of its own. Stored as the booking's programme; its links go to the centre page.
+ */
+export const GENERAL_CONCERN = "general";
+
+/** One choice in the booking form's Concern dropdown. */
+export type ConcernOption = { slug: string; label: string; who: string[] };
+
+/** The centre page's Concern dropdown: each concern page, then "Other". */
+export function concernOptions(centreSlug: string): ConcernOption[] {
+  return [
+    ...programmesFor(centreSlug).map((p) => ({ slug: p.slug, label: p.concernLabel, who: p.who })),
+    { slug: GENERAL_CONCERN, label: "Other", who: ["Myself", "My parent", "Someone else"] },
+  ];
+}
+
+/** Can this centre take a booking for this programme (a concern page, or "Other")? */
+export function isBookable(centreSlug: string, programme: string): boolean {
+  return programme === GENERAL_CONCERN ? !!centreProgrammes[centreSlug] : !!centreProgrammes[centreSlug]?.includes(programme);
+}
+
+/** Name of a booking's programme for staff and the CRM, e.g. "Knees · Back · Joints". */
+export function programmeLabel(slug: string): string {
+  return getProgramme(slug)?.label ?? (slug === GENERAL_CONCERN ? "General consultation" : slug);
+}
+
+/** Page that holds a booking's form: the concern page, or the centre page for "Other". */
+export function programmePath(centreSlug: string, programme: string): string {
+  return programme === GENERAL_CONCERN || !getProgramme(programme) ? `/${centreSlug}` : `/${centreSlug}/${programme}`;
+}
+
 /** Where unknown addresses are sent until other cities have pages. */
 export const DEFAULT_CENTRE = "ahmedabad";
 
 /** Copy for a centre's own page (/ahmedabad), which links to its programme pages. */
 export const centreHub = {
   tag: "Ayurveda consultations",
-  head: (city: string) => `Ayurveda doctors who listen first, in ${city}.`,
-  sub: "Choose what's on your mind. Every consultation starts with a conversation and a Nadi Pariksha (pulse reading), and ends with a plan explained in plain words.",
-  concernsHeading: "What would you like to talk about?",
+  head: (city: string) => `Meet an Ayurveda vaidya in ${city} who listens first.`,
+  sub: "Every consultation starts with a Nadi Pariksha (pulse reading). The vaidya understands your concern and explains a clear plan in simple words. Nadi Pariksha consultation: ₹500.",
+  concernsHeading: "What would you like help with?",
+  concernsIntro: "Pick the one closest to what you're feeling, or read more about each.",
+  bullets: (c: Centre) => [FEE_LINE, "No pressure to start any treatment", `${c.name}, ${c.shortAddress}`],
   steps: [
     ["We listen first.", "The doctor asks about your concern, your day and your routine."],
     ["Nadi Pariksha.", "A traditional pulse reading, at the heart of an Ayurvedic assessment."],
@@ -318,9 +350,8 @@ export const centreHub = {
     ["You decide.", "No pressure to start anything that day."],
   ] as [string, string][],
   why: [
-    "A legacy of 30+ years in Ayurveda",
     "Every plan starts with a doctor's assessment",
-    "Choose your doctor and see their fee before you pay",
+    "Nadi Pariksha consultation: ₹500, shown before you pay",
     "Consult in Gujarati, Hindi or English",
   ],
 };
@@ -342,6 +373,7 @@ export const shared = {
   },
   journeyImage: "/images/journey.jpg",
   whyImage: "/images/why.jpg",
-  company:
-    "Sri Sri Wellbeing is operated by Sriveda Sattva Private Limited. [[Registered office and company details to be added.]]",
+  // Registered office address: added when SSW sends it.
+  company: "Sri Sri Wellbeing is operated by Sriveda Sattva Private Limited.",
+  tagline: "Ayurveda care, guided by a vaidya.",
 };

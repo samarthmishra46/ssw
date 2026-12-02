@@ -13,7 +13,6 @@ test("chooses an I AM doctor, sees their fee, books and pays", async ({ page }) 
   await page.locator("#who").selectOption("Myself");
   await page.locator("#nm").fill("SSW QA Tester");
   await page.locator("#mob").fill(phone());
-  await page.locator("#lang").selectOption("Hindi");
   await page.locator(".check input").first().check();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
 

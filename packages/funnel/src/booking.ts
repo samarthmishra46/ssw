@@ -18,7 +18,7 @@ import {
   type AppointmentStatus,
   type DetailsInput,
 } from "@ssw/core";
-import { centreProgrammes, getProgramme } from "@ssw/content";
+import { getProgramme, isBookable, programmeLabel, programmePath } from "@ssw/content";
 import { and, appointments, consents, contacts, desc, eq, getDb, inArray, ne, payments } from "@ssw/db";
 import { bookingWindow, HoldRefusedError, integrations, normaliseLanguage, SlotLostError, SlotUnavailableError } from "@ssw/integrations";
 import { allowMockPayments, bookingToken, FunnelError, readToken, refFromToken, requireCentre } from "./config";
@@ -57,11 +57,10 @@ async function hasOpenOrder(appointmentId: string): Promise<boolean> {
 
 /** Short note for the doctor: programme, who booked, language. Sent to calendars that take one. */
 function concernFor(a: Appointment): string {
-  const programme = getProgramme(a.programme);
-  const parts = [`Nadi Pariksha: ${programme?.label ?? a.programme}`];
+  const parts = [`Nadi Pariksha: ${programmeLabel(a.programme)}`];
   if (a.who !== "Myself") parts.push(`Booked by ${a.bookerName} for ${a.who === "My parent" ? "their parent" : "someone else"}`);
   if (!a.patientIsAdult) parts.push("Guest is under 18");
-  parts.push(`Prefers ${a.language}`);
+  if (a.language) parts.push(`Prefers ${a.language}`);
   return parts.join(". ");
 }
 
@@ -96,10 +95,9 @@ export async function submitDetails(raw: DetailsInput, meta: RequestMeta = {}) {
   if (input.company) throw new FunnelError("invalid", "Please check the form", 422); // honeypot
 
   const centre = requireCentre(input.centre);
-  const programme = getProgramme(input.programme);
-  if (!programme || !centreProgrammes[centre.slug]?.includes(programme.slug)) {
-    throw new FunnelError("unknown_programme", "Unknown programme", 404);
-  }
+  // A concern page, or "Other" from the centre page's Concern dropdown.
+  if (!isBookable(centre.slug, input.programme)) throw new FunnelError("unknown_programme", "Unknown programme", 404);
+  const concern = getProgramme(input.programme)?.concern ?? input.programme;
   const phone = normalizeIndianPhone(input.mobile);
   if (!phone) throw new FunnelError("invalid_phone", "Please add a 10-digit mobile number", 422);
 
@@ -112,7 +110,7 @@ export async function submitDetails(raw: DetailsInput, meta: RequestMeta = {}) {
     name: input.name,
     email: input.email || null,
     language: input.language,
-    concern: programme.concern,
+    concern,
     attribution: input.attribution,
     eventType: "form_details",
   });
@@ -137,7 +135,7 @@ export async function submitDetails(raw: DetailsInput, meta: RequestMeta = {}) {
   if (appt) {
     [appt] = await db
       .update(appointments)
-      .set({ who: input.who, bookerName: input.name, patientName, patientIsAdult: input.isAdult, language: input.language })
+      .set({ who: input.who, bookerName: input.name, patientName, patientIsAdult: input.isAdult, language: input.language ?? "" })
       .where(eq(appointments.id, appt.id))
       .returning();
   } else {
@@ -148,13 +146,14 @@ export async function submitDetails(raw: DetailsInput, meta: RequestMeta = {}) {
         ref,
         contactId: contact.id,
         centre: centre.slug,
-        programme: programme.slug,
+        programme: input.programme,
         channel: "web_form",
         who: input.who,
         bookerName: input.name,
         patientName,
         patientIsAdult: input.isAdult,
-        language: input.language,
+        // "" = not asked: the form no longer has a language field.
+        language: input.language ?? "",
         status: "details",
         feeInr: centre.feeInr,
       })
@@ -175,7 +174,7 @@ export async function submitDetails(raw: DetailsInput, meta: RequestMeta = {}) {
       text: consentText,
       textVersion: CONSENT_TEXTS.booking_contact.version,
       source: "web_form",
-      page: meta.page ?? `/${centre.slug}/${programme.slug}`,
+      page: meta.page ?? programmePath(centre.slug, input.programme),
       ip: meta.ip ?? null,
       userAgent: meta.userAgent ?? null,
       appointmentRef: a.ref,
@@ -226,7 +225,7 @@ export async function getDoctors(token: string) {
  */
 export async function getDoctorsForPage(q: { centre: string; programme: string; language?: string }) {
   const centre = requireCentre(q.centre);
-  if (!centreProgrammes[centre.slug]?.includes(q.programme)) throw new FunnelError("unknown_programme", "Unknown programme", 404);
+  if (!isBookable(centre.slug, q.programme)) throw new FunnelError("unknown_programme", "Unknown programme", 404);
   return doctorsFor({ centre: centre.slug, programme: q.programme, language: q.language });
 }
 

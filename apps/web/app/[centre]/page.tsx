@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { allCentres, centreHub, commonFaq, getCentre, programmesFor } from "@ssw/content";
+import { allCentres, centreHub, commonFaq, concernOptions, getCentre, programmesFor } from "@ssw/content";
+import { BookingFlow } from "@/components/booking/BookingFlow";
+import { Rich } from "@/components/landing/Rich";
 import { CentreHero, ConcernCards, ConcernNav, Faq, Journey, SiteFooter, SiteHeader, VisitUs, Why } from "@/components/landing/Sections";
 import { StickyBar } from "@/components/landing/StickyBar";
 
 /**
- * A centre's own page (/ahmedabad): what the consultation is, and one card per concern, each
- * linking to its landing page where the booking happens. Pre-rendered like the landing pages.
+ * A centre's own page (/ahmedabad): the booking form straight under the hero, with a Concern
+ * dropdown, then one card per concern for people who want to read first. Each card's button picks
+ * its concern in the form; its title opens the concern page. Pre-rendered like the landing pages.
  */
 export const dynamicParams = false;
 
@@ -40,12 +43,38 @@ export default async function CentrePage({ params }: { params: Promise<Params> }
       <ConcernNav centre={centre} programmes={programmes} current={null} />
       <main>
         <CentreHero centre={centre} />
+
+        <section id="book">
+          <div className="wrap">
+            <h2>Book your Nadi Pariksha consultation</h2>
+            <ul className="plain bullets">
+              {centreHub.bullets(centre).map((b, i) => (
+                <li key={i}>
+                  <Rich text={b} />
+                </li>
+              ))}
+            </ul>
+            <BookingFlow
+              centre={{
+                slug: centre.slug,
+                name: centre.name,
+                shortAddress: centre.shortAddress,
+                receptionPhone: centre.receptionPhone,
+                mapUrl: centre.mapUrl,
+              }}
+              concerns={concernOptions(centre.slug)}
+              formId="centre"
+            />
+          </div>
+        </section>
+
         <ConcernCards
           id="concerns"
           centre={centre}
           programmes={programmes}
           heading={centreHub.concernsHeading}
-          intro="Pick the one closest to what you're feeling. You choose your doctor and time on the next page."
+          intro={centreHub.concernsIntro}
+          pickInForm
         />
         <Journey steps={centreHub.steps} />
         <Why items={centreHub.why} />
@@ -53,7 +82,7 @@ export default async function CentrePage({ params }: { params: Promise<Params> }
         <Faq items={commonFaq} />
       </main>
       <SiteFooter centre={centre} />
-      <StickyBar target="concerns" label="Nadi Pariksha consultation" cta="Choose" />
+      <StickyBar />
     </>
   );
 }

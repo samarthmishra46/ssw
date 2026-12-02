@@ -40,7 +40,8 @@ export const detailsSchema = z
     isAdult: z.boolean(),
     mobile: z.string().trim().regex(/^\d{10}$/, "Please add a 10-digit mobile number"),
     email: z.union([z.literal(""), z.email("Please check the email address")]).optional().default(""),
-    language: z.enum(LANGUAGES),
+    /** No longer asked on the form (client, 27 Nov); kept for other channels and old links. */
+    language: z.enum(LANGUAGES).optional(),
     consent: z.literal(true, { message: "Please tick the box" }),
     attribution: attributionSchema.optional().default({}),
     /** Honeypot: must stay empty. */

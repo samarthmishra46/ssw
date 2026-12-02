@@ -1,4 +1,4 @@
-import { getCentre, getProgramme } from "@ssw/content";
+import { getCentre, programmeLabel, programmePath } from "@ssw/content";
 import { and, appointments, contacts, desc, eq, getDb, payments } from "@ssw/db";
 import { SLIXTA_ITYPE, integrations, type SlixtaFields } from "@ssw/integrations";
 import { bookingToken, siteUrl } from "./config";
@@ -22,7 +22,7 @@ type Contact = typeof contacts.$inferSelect;
 
 /** Personal link back to the booking form; it reopens this booking (7 days). */
 export function resumeUrl(a: Pick<Appointment, "centre" | "programme" | "ref">): string {
-  return `${siteUrl()}/${a.centre}/${a.programme}?t=${encodeURIComponent(bookingToken(a.ref, 7))}`;
+  return `${siteUrl()}${programmePath(a.centre, a.programme)}?t=${encodeURIComponent(bookingToken(a.ref, 7))}`;
 }
 
 /** Booking details page, as linked from the old confirmation message (60 days). */
@@ -35,7 +35,10 @@ export function bookingUrl(ref: string): string {
  * ad parameters) when it is this centre's page, otherwise the centre page itself.
  */
 export function pageLink(a: Pick<Appointment, "centre" | "programme">, landingUrl?: string | null): string {
-  const own = landingUrl && landingUrl.startsWith(`/${a.centre}/`) ? landingUrl : `/${a.centre}/${a.programme}`;
+  const own =
+    landingUrl && (landingUrl.startsWith(`/${a.centre}/`) || landingUrl.startsWith(`/${a.centre}?`) || landingUrl === `/${a.centre}`)
+      ? landingUrl
+      : programmePath(a.centre, a.programme);
   return siteUrl() + own;
 }
 
@@ -57,11 +60,11 @@ function bookingFields(a: Appointment): SlixtaFields {
     _bookingRef: a.ref,
     _centre: centre?.name ?? a.centre,
     _centreCode: centre?.code,
-    _programme: getProgramme(a.programme)?.label ?? a.programme,
+    _programme: programmeLabel(a.programme),
     _who: a.who,
     _patientName: a.patientName,
     _patientIsAdult: a.patientIsAdult,
-    _language: a.language,
+    _language: a.language || null,
     _doctor: a.resourceName,
     _consultMode: a.slotStart ? a.consultMode : null,
     _amountInr: amountInr(a),

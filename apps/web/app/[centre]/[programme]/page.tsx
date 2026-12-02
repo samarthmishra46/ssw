@@ -76,7 +76,8 @@ export default async function LandingPage({ params }: { params: Promise<Params> 
                 receptionPhone: centre.receptionPhone,
                 mapUrl: centre.mapUrl,
               }}
-              programme={{ slug: programme.slug, label: programme.label, who: programme.who }}
+              concerns={[{ slug: programme.slug, label: programme.concernLabel, who: programme.who }]}
+              formId={programme.slug}
             />
           </div>
         </section>
