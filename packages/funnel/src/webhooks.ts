@@ -1,7 +1,7 @@
 import { normalizeIndianPhone, verifyRazorpayWebhook, verifyTimestampedWebhook } from "@ssw/core";
 import { getCentre } from "@ssw/content";
 import { appointments, eq, getDb, webhookEvents } from "@ssw/db";
-import { handlePaymentCaptured, handlePaymentFailed, onPaymentTimeout } from "./booking";
+import { captureIfAuthorized, handlePaymentCaptured, handlePaymentFailed, onPaymentTimeout } from "./booking";
 import { applyBookingCancelled, applyBookingMoved } from "./calendar-sync";
 import { FunnelError } from "./config";
 import { ingestEntryEvent, setStage } from "./leads";
@@ -61,16 +61,29 @@ export async function handleRazorpayWebhook(rawBody: string, signature: string |
   return processOnce("razorpay", eventIdHeader, async () => {
     if (!entity?.order_id) return;
     const notes = Array.isArray(entity.notes) ? {} : (entity.notes ?? {});
-    if (body.event === "payment.captured" || body.event === "order.paid") {
-      await handlePaymentCaptured({
-        orderId: entity.order_id,
+    const captured = (amountPaise: number, currency: string) =>
+      handlePaymentCaptured({
+        orderId: entity.order_id!,
         paymentId: entity.id,
-        amountPaise: entity.amount,
-        currency: entity.currency,
+        amountPaise,
+        currency,
         leadId: notes.lead_id ?? null,
         method: entity.method ?? null,
         source: "webhook",
       });
+    if (body.event === "payment.captured" || body.event === "order.paid") {
+      await captured(entity.amount, entity.currency);
+    } else if (body.event === "payment.authorized") {
+      // The guest may close the page before checkout verification runs: capture it here.
+      const p = await captureIfAuthorized({
+        id: entity.id,
+        order_id: entity.order_id,
+        amount: entity.amount,
+        currency: entity.currency,
+        status: "authorized",
+        method: entity.method,
+      });
+      if (p.status === "captured") await captured(p.amount, p.currency);
     } else if (body.event === "payment.failed") {
       await handlePaymentFailed({ orderId: entity.order_id, paymentId: entity.id, reason: entity.error_description ?? null });
     }

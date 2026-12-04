@@ -20,6 +20,8 @@ export interface PaymentsClient {
   readonly keyId: string;
   createOrder(input: { amountPaise: number; receipt: string; notes: Record<string, string> }): Promise<RazorpayOrder>;
   fetchPayment(paymentId: string): Promise<RazorpayPayment>;
+  /** Captures an authorized payment for the given amount (paise). */
+  capturePayment(paymentId: string, amountPaise: number, currency: string): Promise<RazorpayPayment>;
 }
 
 export class RazorpayClient implements PaymentsClient {
@@ -54,6 +56,18 @@ export class RazorpayClient implements PaymentsClient {
     });
     return data;
   }
+
+  async capturePayment(paymentId: string, amountPaise: number, currency: string) {
+    const { data } = await jsonRequest<RazorpayPayment>({
+      service: "razorpay",
+      baseUrl: "https://api.razorpay.com",
+      path: `/v1/payments/${encodeURIComponent(paymentId)}/capture`,
+      method: "POST",
+      headers: { Authorization: this.auth() },
+      body: { amount: amountPaise, currency },
+    });
+    return data;
+  }
 }
 
 /** Test-mode stand-in when no Razorpay keys are set. The booking UI shows "Test payment" buttons. */
@@ -67,5 +81,8 @@ export class MockPaymentsClient implements PaymentsClient {
   }
   async fetchPayment(): Promise<RazorpayPayment> {
     throw new Error("fetchPayment is not available in mock mode");
+  }
+  async capturePayment(): Promise<RazorpayPayment> {
+    throw new Error("capturePayment is not available in mock mode");
   }
 }

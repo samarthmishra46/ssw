@@ -4,9 +4,10 @@ import { createHmac } from "node:crypto";
 process.env.DATABASE_URL = "pglite:memory";
 process.env.LINK_SIGNING_SECRET = "test-secret";
 process.env.RAZORPAY_WEBHOOK_SECRET = "rzp-webhook-secret";
+process.env.RAZORPAY_KEY_SECRET = "rzp-key-secret";
 
 import { and, appointments, closeDb, consents, contacts, eq, getDb, jobs, like, paymentIssues, payments } from "@ssw/db";
-import { integrations, MockSlixtaClient } from "@ssw/integrations";
+import { integrations, MockSlixtaClient, setIntegrations, type PaymentsClient, type RazorpayPayment } from "@ssw/integrations";
 import {
   completeMockPayment,
   createPaymentOrder,
@@ -18,6 +19,7 @@ import {
   onPaymentTimeout,
   runDueJobs,
   submitDetails,
+  verifyCheckoutPayment,
 } from "./index";
 
 const details = (over: Record<string, unknown> = {}) => ({
@@ -275,5 +277,89 @@ describe("payment verification", () => {
     expect(paid!.status).toBe("paid");
     const [p] = await db.select().from(payments).where(eq(payments.orderId, order.orderId));
     expect(p).toMatchObject({ status: "captured", paymentId: "pay_W1", method: "upi" });
+  });
+});
+
+/** Razorpay as it behaves on an account without automatic capture: payments stop at "authorized". */
+class AuthorizeOnlyRazorpay implements PaymentsClient {
+  readonly mode = "live" as const;
+  readonly keyId = "rzp_test_fake";
+  readonly captured: string[] = [];
+  private readonly orders = new Map<string, number>();
+  private readonly paymentsById = new Map<string, RazorpayPayment>();
+
+  async createOrder(input: { amountPaise: number; receipt: string }) {
+    const id = `order_fake${this.orders.size + 1}`;
+    this.orders.set(id, input.amountPaise);
+    return { id, amount: input.amountPaise, currency: "INR", receipt: input.receipt };
+  }
+  authorize(orderId: string, paymentId: string): RazorpayPayment {
+    const p: RazorpayPayment = { id: paymentId, order_id: orderId, amount: this.orders.get(orderId)!, currency: "INR", status: "authorized", method: "card" };
+    this.paymentsById.set(paymentId, p);
+    return { ...p };
+  }
+  async fetchPayment(id: string) {
+    return { ...this.paymentsById.get(id)! };
+  }
+  async capturePayment(id: string, amountPaise: number) {
+    const p = this.paymentsById.get(id)!;
+    if (p.status !== "authorized") throw new Error("This payment has already been captured");
+    if (amountPaise !== p.amount) throw new Error("Capture amount must be equal to the amount authorized");
+    p.status = "captured";
+    this.captured.push(id);
+    return { ...p };
+  }
+}
+
+describe("authorized payments (no automatic capture)", () => {
+  let rzp: AuthorizeOnlyRazorpay;
+  beforeAll(() => {
+    rzp = new AuthorizeOnlyRazorpay();
+    setIntegrations({ ...integrations(), payments: rzp });
+  });
+  afterAll(() => setIntegrations(null));
+
+  it("checkout verification captures the payment, books the slot and tells Slixta", async () => {
+    const { token, ref } = await submitDetails(details({ mobile: "9000000004", who: "Myself", theirName: "" }));
+    await holdSlot(token, await firstSlot(token, 4));
+    const order = await createPaymentOrder(token, { promotional: false });
+    const pay = rzp.authorize(order.orderId, "pay_A1");
+    const signature = createHmac("sha256", "rzp-key-secret").update(`${order.orderId}|${pay.id}`).digest("hex");
+
+    const status = await verifyCheckoutPayment({ token, orderId: order.orderId, paymentId: pay.id, signature });
+    expect(status.screen).toBe("done");
+    expect(rzp.captured).toEqual(["pay_A1"]);
+
+    const db = await getDb();
+    const [a] = await db.select().from(appointments).where(eq(appointments.ref, ref));
+    expect(a!.status).toBe("paid");
+    await runDueJobs();
+    expect(slixta().interactions("+919000000004").map((i) => i.iType)).toEqual(["APPOINTMENT BOOKED"]);
+
+    // A second verify (page reload) changes nothing.
+    await verifyCheckoutPayment({ token, orderId: order.orderId, paymentId: pay.id, signature });
+    expect(rzp.captured).toEqual(["pay_A1"]);
+  });
+
+  it("the payment.authorized webhook captures it when the guest closed the page", async () => {
+    const { token, ref } = await submitDetails(details({ mobile: "9000000005", who: "Myself", theirName: "" }));
+    await holdSlot(token, await firstSlot(token, 5));
+    const order = await createPaymentOrder(token, { promotional: false });
+    const pay = rzp.authorize(order.orderId, "pay_A2");
+    const send = (event: string, status: string, eventId: string) => {
+      const body = JSON.stringify({ event, payload: { payment: { entity: { ...pay, status } } } });
+      return handleRazorpayWebhook(body, createHmac("sha256", "rzp-webhook-secret").update(body).digest("hex"), eventId);
+    };
+
+    await send("payment.authorized", "authorized", "evt_A2_auth");
+    // Razorpay then sends payment.captured for the capture we made: no second booking.
+    await send("payment.captured", "captured", "evt_A2_cap");
+    expect(rzp.captured).toEqual(["pay_A1", "pay_A2"]);
+
+    const db = await getDb();
+    const [a] = await db.select().from(appointments).where(eq(appointments.ref, ref));
+    expect(a!.status).toBe("paid");
+    await runDueJobs();
+    expect(slixta().interactions("+919000000005").map((i) => i.iType)).toEqual(["APPOINTMENT BOOKED"]);
   });
 });

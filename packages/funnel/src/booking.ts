@@ -20,7 +20,15 @@ import {
 } from "@ssw/core";
 import { getProgramme, isBookable, programmeLabel, programmePath } from "@ssw/content";
 import { and, appointments, consents, contacts, desc, eq, getDb, inArray, ne, payments } from "@ssw/db";
-import { bookingWindow, HoldRefusedError, integrations, normaliseLanguage, SlotLostError, SlotUnavailableError } from "@ssw/integrations";
+import {
+  bookingWindow,
+  HoldRefusedError,
+  integrations,
+  normaliseLanguage,
+  SlotLostError,
+  SlotUnavailableError,
+  type RazorpayPayment,
+} from "@ssw/integrations";
 import { allowMockPayments, bookingToken, FunnelError, readToken, refFromToken, requireCentre } from "./config";
 import { alert, logEvent } from "./events";
 import { enqueue } from "./jobs/queue";
@@ -548,8 +556,9 @@ export async function verifyCheckoutPayment(input: { token: string; orderId: str
   if (!verifyRazorpayCheckout(input.orderId, input.paymentId, input.signature, process.env.RAZORPAY_KEY_SECRET ?? "")) {
     throw new FunnelError("bad_signature", "We could not verify this payment.", 400);
   }
-  const p = await pay.fetchPayment(input.paymentId);
-  if (p.order_id !== input.orderId) throw new FunnelError("bad_payment", "We could not verify this payment.", 400);
+  const fetched = await pay.fetchPayment(input.paymentId);
+  if (fetched.order_id !== input.orderId) throw new FunnelError("bad_payment", "We could not verify this payment.", 400);
+  const p = await captureIfAuthorized(fetched);
   if (p.status === "captured") {
     await handlePaymentCaptured({
       orderId: input.orderId,
@@ -562,6 +571,36 @@ export async function verifyCheckoutPayment(input: { token: string; orderId: str
     });
   }
   return getBookingStatus(input.token, ref);
+}
+
+/**
+ * Razorpay only authorizes a payment unless the account captures automatically, and refunds an
+ * authorized payment that is never captured. We capture it ourselves, but only for an order we
+ * created and for exactly the amount we asked for; anything else is left for Razorpay to refund.
+ * Called from checkout verification and the `payment.authorized` webhook.
+ */
+export async function captureIfAuthorized(p: RazorpayPayment): Promise<RazorpayPayment> {
+  if (p.status !== "authorized" || !p.order_id) return p;
+  const db = await getDb();
+  const [ours] = await db.select().from(payments).where(eq(payments.orderId, p.order_id));
+  if (!ours || ours.amountPaise !== p.amount || ours.currency !== p.currency) {
+    alert("authorized payment not captured: unknown order or amount mismatch", {
+      paymentId: p.id,
+      orderId: p.order_id,
+      amountPaise: p.amount,
+      expectedPaise: ours?.amountPaise ?? null,
+    });
+    return p;
+  }
+  const { payments: pay } = integrations();
+  try {
+    return await pay.capturePayment(p.id, p.amount, p.currency);
+  } catch (err) {
+    // The webhook path (or Razorpay's own auto-capture) may have captured it first.
+    const again = await pay.fetchPayment(p.id);
+    if (again.status === "captured") return again;
+    throw err;
+  }
 }
 
 /** Test mode only: completes or fails the latest order without Razorpay. */
